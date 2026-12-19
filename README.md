@@ -109,7 +109,7 @@ runtime:
 | Variable | Description |
 |---|---|
 | `OPENROUTER_API_KEY` | Default LLM provider key |
-| `CHARM_HERMES_MODEL` | Override the model (e.g., `anthropic/claude-sonnet-4-20250514`) |
+| `CHARM_HERMES_MODEL` | Override the model (e.g., `anthropic/claude-sonnet-4-6`) |
 | `CHARM_HERMES_BASE_URL` | Override the LLM API endpoint |
 
 ## Docker Runtime Image
