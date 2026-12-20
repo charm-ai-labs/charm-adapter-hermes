@@ -1,0 +1,18 @@
+name: Verify Hermes runtime
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  offline-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build locally without publishing
+        run: docker build -t charm-runner-hermes .
+      - name: Check the starter and durable state without provider access
+        run: |
+          docker run --rm --network none -v "$PWD/template:/starter:ro" \
+            -v "$PWD/tests:/checks:ro" charm-runner-hermes python3 /checks/runtime.py

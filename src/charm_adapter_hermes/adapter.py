@@ -60,9 +60,9 @@ class HermesAdapter:
         mount (``/workspace/{user_id}/{agent_id}/daemon_shared``).  Hermes
         stores all durable state under ``HERMES_HOME`` (default ~/.hermes),
         including:
-          - sessions.db (SQLite + FTS5 conversation history)
+          - state.db (SQLite + FTS5 conversation history)
           - skills/ (auto-generated skills)
-          - memory/ (user model, context)
+          - memories/ (user model, context)
 
         Redirecting HERMES_HOME ensures everything lands on persistent
         storage instead of the ephemeral container filesystem.

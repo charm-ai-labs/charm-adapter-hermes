@@ -68,9 +68,9 @@ workspace in both directions. Reverting the code keeps the data.
 │                    │ CHARM_WORKSPACE │               │
 │                    │   /daemon_shared│               │
 │                    │  ├─ .hermes/    │               │
-│                    │  │  ├─ sessions.db (FTS5)       │
+│                    │  │  ├─ state.db (FTS5)          │
 │                    │  │  ├─ skills/                  │
-│                    │  │  └─ memory/                  │
+│                    │  │  └─ memories/                │
 │                    └─────────────────┘               │
 └──────────────────────────────────────────────────────┘
 ```
@@ -136,6 +136,8 @@ For local image testing:
 
 ```bash
 docker build -t charm-runner-hermes .
+docker run --rm --network none -v "$PWD/template:/starter:ro" \
+  -v "$PWD/tests:/checks:ro" charm-runner-hermes python3 /checks/runtime.py
 ```
 
 ## For Plugin Developers
