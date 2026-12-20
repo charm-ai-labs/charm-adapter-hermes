@@ -132,6 +132,12 @@ The hosted release preview requires an operator-approved Hermes image pinned
 by digest. Leave `runtime.custom_image` unset to use that configured image.
 A moving tag or an arbitrary private image cannot substitute for approval.
 
+The image pins the Charm SDK and the Hermes engine to reviewed commits. Update
+the SDK revision and the smoke test together. A successful turn needs a reply
+and no failure or interruption flag. A provider may return an error in
+`final_response` even when a turn fails. The adapter returns a generic error
+for failed turns in both regular and streaming mode.
+
 For local image testing:
 
 ```bash

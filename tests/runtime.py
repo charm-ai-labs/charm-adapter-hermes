@@ -11,7 +11,7 @@ from charm.core.loader import CharmLoader
 def check(workspace):
     assert version("charmos") == "0.6.1"
     os.environ["CHARM_WORKSPACE_DIR"] = str(workspace)
-    CharmLoader.load("/starter")
+    wrapper = CharmLoader.load("/starter")
     home = workspace / ".hermes"
     assert Path(os.environ["HERMES_HOME"]) == home
 
@@ -21,6 +21,34 @@ def check(workspace):
     from tools.skills_tool import _find_all_skills
 
     assert callable(AIAgent.run_conversation)
+
+    class Turn:
+        suppress_status_output = False
+
+        def run_conversation(self, user_message):
+            assert self.suppress_status_output
+            return self.result
+
+    turn = Turn()
+    wrapper.adapter.agent = turn
+    for response in [
+        {"failed": True, "final_response": "provider detail"},
+        {"completed": False, "final_response": "provider detail"},
+        {"interrupted": True},
+        {"error": "provider detail"},
+        {"final_response": " "},
+        None,
+    ]:
+        turn.result = response
+        streamed = list(wrapper.adapter.stream({"query": "ping"}))
+        assert len(streamed) == 1
+        for event in (wrapper.adapter.invoke({"query": "ping"}), streamed[0]):
+            assert event["status"] == "error" and "provider detail" not in str(event)
+    turn.result = {"completed": True, "final_response": "Pong"}
+    expected = {"status": "success", "output": "Pong"}
+    assert wrapper.adapter.invoke({"query": "ping"}) == expected
+    assert list(wrapper.adapter.stream({"query": "ping"})) == [expected]
+
     db = SessionDB()
     db.create_session("probe", "cli")
     db.append_message("probe", "user", "Testing persistence")
