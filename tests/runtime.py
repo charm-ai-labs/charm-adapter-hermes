@@ -2,12 +2,14 @@
 
 import os
 import tempfile
+from importlib.metadata import version
 from pathlib import Path
 
 from charm.core.loader import CharmLoader
 
 
 def check(workspace):
+    assert version("charmos") == "0.6.1"
     os.environ["CHARM_WORKSPACE_DIR"] = str(workspace)
     CharmLoader.load("/starter")
     home = workspace / ".hermes"
