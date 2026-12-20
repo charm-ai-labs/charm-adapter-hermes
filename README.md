@@ -13,26 +13,38 @@ This repository serves as both:
 ```bash
 charm init my-hermes-agent --template hermes-agent
 cd my-hermes-agent
+python -m pip install -r requirements.txt
 ```
 
 ### 2. Set your API key
 
-```bash
-# In your charm.yaml `environment_variables` section, or via environment:
-export OPENROUTER_API_KEY="sk-or-..."
-```
+Configure `OPENROUTER_API_KEY` in the runtime secret store or your local environment.
+Only declare its name in the manifest. Install a compatible Hermes runtime for
+local inference. The adapter package alone does not provide `run_agent.AIAgent`.
 
 ### 3. Run locally
 
 ```bash
-charm run --input '{"query": "Hello, who are you?"}'
+charm validate .
+charm run . --json '{"query": "Hello, who are you?"}'
 ```
 
 ### 4. Publish to Charm Store
 
+On the [release preview](https://docs.charmos.io/guides/version-control), verify
+`charm push --help` lists `--draft` and `--release-notes`. After login, check
+the target environment and account. A plain push can publish immediately.
+
 ```bash
-charm push
+charm push . --dry-run
+charm push . --draft
 ```
+
+Keep the generated Agent `id` and increment `persona.version` for each build.
+Update `release_notes` and review the draft in Studio. Plan `data_schema` before
+the first release. Managed switches need the same nonempty identifier on
+both versions. Test memory, Skills and SQLite sessions on a disposable
+workspace in both directions. Reverting the code keeps the data.
 
 ## How It Works
 
@@ -81,7 +93,9 @@ charm push
 
 ```yaml
 version: "0.4.2"
+release_notes: ""  # Describe this build before publishing.
 persona:
+  version: "0.1.0"
   name: "My Hermes Agent"
   description: "My custom hermes agent"
 interface:
@@ -96,12 +110,12 @@ runtime:
   adapter:
     type: "hermes"
     entry_point: "src.main:agent"
+    environment_variables:
+      models: [OPENROUTER_API_KEY]
   lifecycle: "daemon"
   capabilities:
     manages_own_history: true
-  environment_variables:
-    models:
-      - OPENROUTER_API_KEY
+    # data_schema: "memory-v1"  # Only after testing reads and writes in both directions.
 ```
 
 ### Environment Variables
@@ -114,14 +128,11 @@ runtime:
 
 ## Docker Runtime Image
 
-For production deployments, use the pre-built runtime image:
+The hosted release preview requires an operator-approved Hermes image pinned
+by digest. Leave `runtime.custom_image` unset to use that configured image.
+A moving tag or an arbitrary private image cannot substitute for approval.
 
-```yaml
-runtime:
-  custom_image: "ghcr.io/charm-ai-labs/charm-runner-hermes:latest"
-```
-
-Or build locally:
+For local image testing:
 
 ```bash
 docker build -t charm-runner-hermes .
