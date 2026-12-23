@@ -2,10 +2,29 @@
 
 import os
 import tempfile
+from unittest.mock import patch
+from runpy import run_path
 from importlib.metadata import version
 from pathlib import Path
 
 from charm.core.loader import CharmLoader
+
+
+def check_starter_model():
+    factory = run_path("/starter/src/main.py")["create_agent"]
+    with patch("run_agent.AIAgent") as agent, patch.dict(os.environ):
+        for value in (None, ""):
+            if value is None:
+                os.environ.pop("CHARM_HERMES_MODEL", None)
+            else:
+                os.environ["CHARM_HERMES_MODEL"] = value
+            factory()
+            assert agent.call_args.kwargs["model"] == "openai/gpt-6.1-terra"
+        os.environ["CHARM_HERMES_MODEL"] = "fixture/env"
+        factory()
+        assert agent.call_args.kwargs["model"] == "fixture/env"
+        factory(model="fixture/explicit")
+        assert agent.call_args.kwargs["model"] == "fixture/explicit"
 
 
 def check(workspace):
@@ -21,6 +40,7 @@ def check(workspace):
     from tools.skills_tool import _find_all_skills
 
     assert callable(AIAgent.run_conversation)
+    check_starter_model()
 
     class Turn:
         suppress_status_output = False
