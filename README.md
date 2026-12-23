@@ -22,6 +22,11 @@ Configure `OPENROUTER_API_KEY` in the runtime secret store or your local environ
 Only declare its name in the manifest. Install a compatible Hermes runtime for
 local inference. The adapter package alone does not provide `run_agent.AIAgent`.
 
+The starter selects [GPT-6.1 Terra on OpenRouter](https://openrouter.ai/openai/gpt-6.1-terra).
+Check account access, pricing and tool support before starting a daemon.
+Override the choice with `CHARM_HERMES_MODEL` or pass `model` to the factory.
+A factory argument takes precedence. New templates do not change existing projects.
+
 ### 3. Run locally
 
 ```bash
@@ -39,6 +44,10 @@ the target environment and account. A plain push can publish immediately.
 charm push . --dry-run
 charm push . --draft
 ```
+
+The starter declares a personal model key. Use a private draft until you have
+a supported hosted configuration without personal keys. Selecting a model
+does not authorize hosted access.
 
 Keep the generated Agent `id` and increment `persona.version` for each build.
 Update `release_notes` and review the draft in Studio. Plan `data_schema` before
@@ -123,7 +132,7 @@ runtime:
 | Variable | Description |
 |---|---|
 | `OPENROUTER_API_KEY` | Default LLM provider key |
-| `CHARM_HERMES_MODEL` | Override the model (e.g., `anthropic/claude-sonnet-4-6`) |
+| `CHARM_HERMES_MODEL` | Override the model (e.g., `openai/gpt-6.1-terra`) |
 | `CHARM_HERMES_BASE_URL` | Override the LLM API endpoint |
 
 ## Docker Runtime Image
