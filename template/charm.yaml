@@ -1,6 +1,8 @@
 version: "0.4.2"
 
+release_notes: ""  # Describe this build before publishing.
 persona:
+  version: "0.1.0"
   name: "Hermes Agent"
   description: "Self-improving AI agent with persistent memory"
   full_description: |
@@ -22,12 +24,12 @@ runtime:
   adapter:
     type: "hermes"
     entry_point: "src.main:agent"
+    environment_variables:
+      models: [OPENROUTER_API_KEY]
   lifecycle: "daemon"
   capabilities:
     manages_own_history: true
-  environment_variables:
-    models:
-      - OPENROUTER_API_KEY
+    # data_schema: "memory-v1"  # Only after testing reads and writes in both directions.
 
 policies:
   execution_timeout_seconds: 600

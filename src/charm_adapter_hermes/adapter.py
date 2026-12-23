@@ -22,12 +22,10 @@ Usage in charm.yaml:
       lifecycle: "daemon"
 """
 
-import inspect
 import logging
 import os
-import sys
-from pathlib import Path
-from typing import Any, Dict, Generator, List, Optional
+from collections.abc import Generator
+from typing import Any
 
 logger = logging.getLogger("charm.adapter.hermes")
 
@@ -40,10 +38,10 @@ class HermesAdapter:
     ``[project.entry-points."charm.adapters"]`` mechanism in pyproject.toml.
     """
 
-    def __init__(self, agent_instance: Any, config: Optional[Any] = None):
+    def __init__(self, agent_instance: Any, config: Any | None = None):
         self.agent = agent_instance  # The user's AIAgent (or a factory)
         self.config = config
-        self._hermes_home: Optional[str] = None
+        self._hermes_home: str | None = None
 
         # Redirect Hermes data directory to Charm's persistent workspace
         # so SQLite session DBs, skills, and memory survive daemon restarts.
@@ -56,13 +54,13 @@ class HermesAdapter:
     def _setup_persistence(self) -> None:
         """Point HERMES_HOME at the Charm workspace directory.
 
-        In daemon mode the runner sets CHARM_WORKSPACE_DIR to a GCS-backed
+        In daemon mode the runner sets CHARM_WORKSPACE_DIR to a persistent
         mount (``/workspace/{user_id}/{agent_id}/daemon_shared``).  Hermes
         stores all durable state under ``HERMES_HOME`` (default ~/.hermes),
         including:
-          - sessions.db (SQLite + FTS5 conversation history)
+          - state.db (SQLite + FTS5 conversation history)
           - skills/ (auto-generated skills)
-          - memory/ (user model, context)
+          - memories/ (user model, context)
 
         Redirecting HERMES_HOME ensures everything lands on persistent
         storage instead of the ephemeral container filesystem.
@@ -86,16 +84,19 @@ class HermesAdapter:
             provider_config = getattr(self.config, "provider_config", {}) if self.config else {}
             kwargs = self._build_agent_kwargs(provider_config)
             self.agent = self.agent(**kwargs)
+        # Quiet mode alone still prints provider diagnostics to Charm's stdout.
+        if hasattr(self.agent, "suppress_status_output"):
+            self.agent.suppress_status_output = True
         return self.agent
 
-    def _build_agent_kwargs(self, provider_config: Dict[str, Any]) -> Dict[str, Any]:
+    def _build_agent_kwargs(self, provider_config: dict[str, Any]) -> dict[str, Any]:
         """Build constructor kwargs from Charm environment + user config.
 
         When the user provides a raw AIAgent class (not an instance), we
         construct it here with the right quiet_mode and provider settings
         pulled from Charm environment variables.
         """
-        kwargs: Dict[str, Any] = {
+        kwargs: dict[str, Any] = {
             "quiet_mode": True,
         }
 
@@ -122,7 +123,7 @@ class HermesAdapter:
     # Core execution: invoke
     # ------------------------------------------------------------------
 
-    def _prepare_inputs(self, inputs: Dict[str, Any]) -> str:
+    def _prepare_inputs(self, inputs: dict[str, Any]) -> str:
         """Extract the message and handle dynamic UI hints/model overrides."""
         # 1. Dynamic Model Override
         if "model" in inputs and isinstance(inputs["model"], str):
@@ -132,8 +133,6 @@ class HermesAdapter:
             # If already instantiated, update the instance directly
             if hasattr(self.agent, "model"):
                 self.agent.model = model_val
-
-        self._ensure_agent()
 
         # 2. Extract primary message
         user_input = str(inputs.get("query", inputs.get("input", "")))
@@ -165,9 +164,31 @@ class HermesAdapter:
                 pass
         return raw_output
 
+    def _turn_output(self, result: Any) -> Any:
+        # Hermes may include a human-readable final_response even on HTTP failure.
+        if isinstance(result, dict):
+            if (result.get("failed") or result.get("interrupted")
+                    or result.get("completed") is False or result.get("error")
+                    or result.get("status") in ("failed", "error", "cancelled")):
+                raise RuntimeError("Incomplete Hermes turn")
+            result = result.get("final_response") or result.get("response") or result.get("output")
+        if result is None or (isinstance(result, str) and not result.strip()):
+            raise RuntimeError("Missing Hermes reply")
+        return self._parse_output(result if isinstance(result, str) else str(result))
+
+    @staticmethod
+    def _turn_error(error: Exception) -> dict[str, str]:
+        # Never forward raw provider errors, request bodies or credentials.
+        logger.warning("Hermes turn failed (%s)", type(error).__name__)
+        return {
+            "status": "error",
+            "error_type": type(error).__name__,
+            "message": "Hermes could not complete this reply. Check the model connection and retry.",
+        }
+
     def invoke(
-        self, inputs: Dict[str, Any], callbacks: Optional[List[Any]] = None
-    ) -> Dict[str, Any]:
+        self, inputs: dict[str, Any], callbacks: list[Any] | None = None
+    ) -> dict[str, Any]:
         """Execute a single Hermes conversation turn.
 
         Parameters
@@ -186,7 +207,6 @@ class HermesAdapter:
             or ``{"status": "error", ...}`` on failure.
         """
         user_message = self._prepare_inputs(inputs)
-        agent = self.agent
 
         if not user_message:
             return {
@@ -198,46 +218,28 @@ class HermesAdapter:
         logger.info("Hermes invoke — message length: %d chars", len(user_message))
 
         try:
+            agent = self._ensure_agent()
             # Hermes AIAgent.run_conversation returns a dict with full
             # metadata: {"response": str, "messages": [...], "usage": {...}}
             result = agent.run_conversation(user_message=user_message)
 
             # Extract the final assistant text
-            if isinstance(result, dict):
-                output = result.get("final_response", "") or result.get("response", "") or result.get("output", "")
-            elif isinstance(result, str):
-                output = result
-            else:
-                output = str(result)
-
-            output = self._parse_output(output)
-
-            return {
-                "status": "success",
-                "output": output,
-            }
-
-        except Exception as e:
-            logger.error("Hermes agent execution failed: %s", e, exc_info=True)
-            return {
-                "status": "error",
-                "error_type": type(e).__name__,
-                "message": f"Hermes Agent Error: {str(e)}",
-            }
+            return {"status": "success", "output": self._turn_output(result)}
+        except Exception as e:  # noqa: BLE001 - redact arbitrary provider and plugin exceptions
+            return self._turn_error(e)
 
     # ------------------------------------------------------------------
     # Streaming execution
     # ------------------------------------------------------------------
 
     def stream(
-        self, inputs: Dict[str, Any], callbacks: Optional[List[Any]] = None
+        self, inputs: dict[str, Any], callbacks: list[Any] | None = None
     ) -> Generator[Any, None, None]:
         """Stream a Hermes conversation with real-time token output."""
         import queue
         import threading
         
         user_message = self._prepare_inputs(inputs)
-        agent = self.agent
 
         if not user_message:
             yield {
@@ -245,6 +247,12 @@ class HermesAdapter:
                 "error_type": "InputError",
                 "message": "No 'query' or 'input' field provided in inputs.",
             }
+            return
+
+        try:
+            agent = self._ensure_agent()
+        except Exception as e:  # noqa: BLE001 - redact arbitrary provider and plugin exceptions
+            yield self._turn_error(e)
             return
 
         q = queue.Queue()
@@ -274,14 +282,9 @@ class HermesAdapter:
         def worker():
             try:
                 result = agent.run_conversation(user_message=user_message)
-                if isinstance(result, dict):
-                    output = result.get("final_response", "") or result.get("response", "") or result.get("output", "")
-                else:
-                    output = str(result)
-                
-                output = self._parse_output(output)
+                output = self._turn_output(result)
                 q.put({"type": "success", "content": output})
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - redact arbitrary provider and plugin exceptions
                 q.put({"type": "error", "error": e})
             finally:
                 q.put(None)
@@ -303,23 +306,17 @@ class HermesAdapter:
             elif item["type"] == "success":
                 yield {"status": "success", "output": item["content"]}
             elif item["type"] == "error":
-                e = item["error"]
-                logger.error("Hermes streaming failed: %s", e, exc_info=True)
-                yield {
-                    "status": "error",
-                    "error_type": type(e).__name__,
-                    "message": f"Hermes Agent Error: {str(e)}",
-                }
-                
+                yield self._turn_error(item["error"])
+
         t.join()
 
     # ------------------------------------------------------------------
     # State & tools (BaseAdapter contract)
     # ------------------------------------------------------------------
 
-    def get_state(self) -> Dict[str, Any]:
+    def get_state(self) -> dict[str, Any]:
         """Return current agent state (session info, memory stats)."""
-        state: Dict[str, Any] = {}
+        state: dict[str, Any] = {}
         agent = self.agent if hasattr(self.agent, "run_conversation") else None
         if agent:
             state["session_id"] = getattr(agent, "session_id", None)
@@ -328,6 +325,5 @@ class HermesAdapter:
                 state["hermes_home"] = self._hermes_home
         return state
 
-    def set_tools(self, tools: List[Any]) -> None:
+    def set_tools(self, tools: list[Any]) -> None:
         """Hermes manages its own toolsets; this is a no-op."""
-        pass

@@ -30,19 +30,25 @@ WORKDIR /opt/hermes
 ARG HERMES_VERSION=v2026.9.11
 RUN git clone --depth 1 --branch ${HERMES_VERSION} \
     https://github.com/NousResearch/hermes-agent.git . \
+    && test "$(git rev-parse HEAD)" = "939e45c91d751fadd94dcd1b873ac3cb44846213" \
     && uv venv /opt/hermes/.venv \
     && uv pip install --python /opt/hermes/.venv/bin/python -e "." \
     && rm -rf .git
 
 # Make the hermes package importable from anywhere
-ENV PYTHONPATH="/opt/hermes:${PYTHONPATH}"
+ENV PYTHONPATH="/opt/hermes"
 ENV PATH="/opt/hermes/.venv/bin:${PATH}"
 
 # ──────────────────────────────────────────────────────────────
 # Stage 4: Install the Charm adapter bridge
 # ──────────────────────────────────────────────────────────────
-COPY . /opt/charm-adapter-hermes
-RUN pip install --no-cache-dir /opt/charm-adapter-hermes
+COPY pyproject.toml README.md /opt/charm-adapter-hermes/
+COPY src /opt/charm-adapter-hermes/src
+# Build the daemon against the SDK revision tested with this adapter.
+RUN uv pip install --python /opt/hermes/.venv/bin/python \
+        "charmos @ git+https://github.com/charm-ai-labs/Charm.git@f215ae87a2dea0840dcc738d6226c80f764569e7" \
+        /opt/charm-adapter-hermes \
+    && python3 -c "from charm.core.loader import CharmLoader; from charm_adapter_hermes.adapter import HermesAdapter"
 
 # ──────────────────────────────────────────────────────────────
 # Runtime defaults
