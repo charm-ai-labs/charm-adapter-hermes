@@ -142,7 +142,12 @@ by digest. Leave `runtime.custom_image` unset to use that configured image.
 A moving tag or an arbitrary private image cannot substitute for approval.
 
 The image pins the Charm SDK and the Hermes engine to reviewed commits. Update
-the SDK revision and the smoke test together. A successful turn needs a reply
+the SDK revision and the smoke test together. The offline check reads the installed
+package’s direct URL metadata to verify the repository and Git commit, even
+when two candidates have the same package version. Keep the tested image
+digest for deployment and retain the prior image for pinned releases.
+
+A successful turn needs a reply
 and no failure or interruption flag. A provider may return an error in
 `final_response` even when a turn fails. The adapter returns a generic error
 for failed turns in both regular and streaming mode.
