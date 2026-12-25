@@ -158,6 +158,15 @@ and no failure or interruption flag. A provider may return an error in
 `final_response` even when a turn fails. The adapter returns a generic error
 for failed turns in both regular and streaming mode.
 
+Pull requests build and test the runtime locally. Merging does not publish an
+image. For a separately approved GHCR release, check package visibility and
+the successful runtime check, then open **Actions → Publish verified Hermes
+image manually**. Select `main`, enter the full reviewed commit SHA and confirm
+publication. The job checks the exact image offline before login and pushes
+only `sha-<full commit>`. It leaves `latest` unchanged. Record the registry
+digest from the job summary for an independent deployment review. Rebuilds
+can produce different digests, even for the same Git commit.
+
 For local image testing:
 
 ```bash

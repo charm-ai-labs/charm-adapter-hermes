@@ -1,47 +1,52 @@
-name: Build and Push Runtime Image
-
+name: Publish verified Hermes image manually
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'Dockerfile'
-      - 'pyproject.toml'
-      - 'src/**'
-      - '.github/workflows/publish-docker.yml'
   workflow_dispatch:
+    inputs:
+      release_sha:
+        description: Exact reviewed main commit to publish to GHCR (40 characters)
+        required: true
+        type: string
+      confirm_publish:
+        description: I verified package visibility and approve this GHCR publication
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+concurrency:
+  group: publish-hermes
+  cancel-in-progress: false
 
 jobs:
   build-and-push:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirm_publish && inputs.release_sha == github.sha
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     permissions:
       contents: read
       packages: write
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+      - uses: actions/checkout@v4
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Extract metadata for Docker
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/${{ github.repository_owner }}/charm-runner-hermes
-          tags: |
-            type=raw,value=latest
-            type=sha
-
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          persist-credentials: false
+      - name: Build and verify locally before registry login
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          docker build -t charm-runner-hermes .
+          docker run --rm --network none -v "$PWD/template:/starter:ro" \
+            -v "$PWD/tests:/checks:ro" charm-runner-hermes python3 /checks/runtime.py
+      - name: Publish only the verified commit tag
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG="$(mktemp -d)"
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charm-runner-hermes:sha-$GITHUB_SHA"
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          unset REGISTRY_TOKEN
+          docker tag charm-runner-hermes "$image"
+          docker push "$image"
+          docker image inspect "$image" --format '{{json .RepoDigests}}' >> "$GITHUB_STEP_SUMMARY"

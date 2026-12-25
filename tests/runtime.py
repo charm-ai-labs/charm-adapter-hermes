@@ -35,7 +35,7 @@ def check(workspace):
     source = json.loads(sdk.read_text("direct_url.json") or "{}")
     assert source.get("url", "").removesuffix(".git") == "https://github.com/charm-ai-labs/Charm"
     vcs = source["vcs_info"]
-    assert vcs["vcs"] == "git" and vcs["commit_id"] == "7077e1f5bd7feb33614bdb6660c249fcdb23c97b"
+    assert vcs["vcs"] == "git" and vcs["commit_id"] == "e4c2c0e357d3fe38662bab751a4f1704337b517d"
     os.environ["CHARM_WORKSPACE_DIR"] = str(workspace)
     wrapper = CharmLoader.load("/starter")
     home = workspace / ".hermes"
