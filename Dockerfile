@@ -46,7 +46,7 @@ COPY pyproject.toml README.md /opt/charm-adapter-hermes/
 COPY src /opt/charm-adapter-hermes/src
 # Build the daemon against the SDK revision tested with this adapter.
 RUN uv pip install --python /opt/hermes/.venv/bin/python \
-        "charmos @ git+https://github.com/charm-ai-labs/Charm.git@f215ae87a2dea0840dcc738d6226c80f764569e7" \
+        "charmos @ git+https://github.com/charm-ai-labs/Charm.git@e4c2c0e357d3fe38662bab751a4f1704337b517d" \
         /opt/charm-adapter-hermes \
     && python3 -c "from charm.core.loader import CharmLoader; from charm_adapter_hermes.adapter import HermesAdapter"
 

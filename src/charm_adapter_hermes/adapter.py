@@ -24,6 +24,8 @@ Usage in charm.yaml:
 
 import logging
 import os
+import re
+from urllib.parse import urlsplit
 from collections.abc import Generator
 from typing import Any
 
@@ -79,6 +81,11 @@ class HermesAdapter:
 
     def _ensure_agent(self) -> Any:
         """Lazily instantiate the AIAgent if a factory/class was provided."""
+        if os.getenv("CHARM_METER_JOB") == "1":
+            # One fresh factory per foreground job. Never reuse a pre-bound
+            # client, a saved provider, or the key from another conversation.
+            if not callable(self.agent) or hasattr(self.agent, "run_conversation"):
+                raise ValueError("A managed job requires a fresh agent factory")
         if callable(self.agent) and not hasattr(self.agent, "run_conversation"):
             logger.debug("Auto-instantiating Hermes AIAgent from factory…")
             provider_config = getattr(self.config, "provider_config", {}) if self.config else {}
@@ -99,6 +106,22 @@ class HermesAdapter:
         kwargs: dict[str, Any] = {
             "quiet_mode": True,
         }
+
+        if os.getenv("CHARM_METER_JOB") == "1":
+            model = os.getenv("CHARM_HERMES_MODEL", "")
+            key = os.getenv("CHARM_HERMES_API_KEY", "")
+            origin = os.getenv("CHARM_HERMES_BASE_URL", "")
+            endpoint = urlsplit(origin)
+            if (
+                not re.fullmatch(r"job\.[A-Za-z0-9_-]{54}", key)
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", model)
+                or not endpoint.hostname or endpoint.username is not None or endpoint.port not in (443, None)
+                or origin != f"https://{endpoint.netloc}/v1/meter"
+                or provider_config
+            ):
+                raise ValueError("Invalid or conflicting foreground grant")
+            return {**kwargs, "model": model, "api_key": key, "base_url": origin,
+                    "save_trajectories": False}
 
         # Model / provider from Charm env (set by the runner from charm.yaml keys)
         model = os.getenv("CHARM_HERMES_MODEL", "")
@@ -126,7 +149,10 @@ class HermesAdapter:
     def _prepare_inputs(self, inputs: dict[str, Any]) -> str:
         """Extract the message and handle dynamic UI hints/model overrides."""
         # 1. Dynamic Model Override
-        if "model" in inputs and isinstance(inputs["model"], str):
+        if os.getenv("CHARM_METER_JOB") == "1":
+            if "model" in inputs and inputs["model"] != os.environ.get("CHARM_HERMES_MODEL"):
+                return ""
+        elif "model" in inputs and isinstance(inputs["model"], str):
             model_val = inputs["model"]
             # Set env so _build_agent_kwargs picks it up during instantiation
             os.environ["CHARM_HERMES_MODEL"] = model_val

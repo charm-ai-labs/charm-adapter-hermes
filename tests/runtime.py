@@ -1,11 +1,12 @@
 """Offline smoke test against installed packages and a disposable workspace."""
 
+import json
 import os
 import tempfile
-from unittest.mock import patch
-from runpy import run_path
-from importlib.metadata import version
+from importlib.metadata import distribution
 from pathlib import Path
+from runpy import run_path
+from unittest.mock import patch
 
 from charm.core.loader import CharmLoader
 
@@ -28,7 +29,13 @@ def check_starter_model():
 
 
 def check(workspace):
-    assert version("charmos") == "0.6.1"
+    sdk = distribution("charmos")
+    assert sdk.version == "0.6.1"
+    # Release candidates can have the same package version but different daemon logic.
+    source = json.loads(sdk.read_text("direct_url.json") or "{}")
+    assert source.get("url", "").removesuffix(".git") == "https://github.com/charm-ai-labs/Charm"
+    vcs = source["vcs_info"]
+    assert vcs["vcs"] == "git" and vcs["commit_id"] == "e4c2c0e357d3fe38662bab751a4f1704337b517d"
     os.environ["CHARM_WORKSPACE_DIR"] = str(workspace)
     wrapper = CharmLoader.load("/starter")
     home = workspace / ".hermes"
@@ -41,6 +48,8 @@ def check(workspace):
 
     assert callable(AIAgent.run_conversation)
     check_starter_model()
+    from managed import check_managed
+    check_managed()
 
     class Turn:
         suppress_status_output = False

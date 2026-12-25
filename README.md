@@ -24,7 +24,13 @@ local inference. The adapter package alone does not provide `run_agent.AIAgent`.
 
 The starter selects [GPT-6.1 Terra on OpenRouter](https://openrouter.ai/openai/gpt-6.1-terra).
 Check account access, pricing and tool support before starting a daemon.
-Override the choice with `CHARM_HERMES_MODEL` or pass `model` to the factory.
+For an explicitly enabled managed staging job, use a fresh factory, a verified
+Chat Completions model and a matching test SDK. Omit personal credentials and
+provider overrides. One foreground job receives a short-lived Runner session.
+Do not save its settings or reuse the client. A matching approval, conversation
+and spending limit are required. No unattended calls or wallet billing are enabled.
+
+For unmanaged projects, override the choice with `CHARM_HERMES_MODEL` or pass `model` to the factory.
 A factory argument takes precedence. New templates do not change existing projects.
 
 ### 3. Run locally
@@ -142,10 +148,24 @@ by digest. Leave `runtime.custom_image` unset to use that configured image.
 A moving tag or an arbitrary private image cannot substitute for approval.
 
 The image pins the Charm SDK and the Hermes engine to reviewed commits. Update
-the SDK revision and the smoke test together. A successful turn needs a reply
+the SDK revision and the smoke test together. The offline check reads the installed
+package’s direct URL metadata to verify the repository and Git commit, even
+when two candidates have the same package version. Keep the tested image
+digest for deployment and retain the prior image for pinned releases.
+
+A successful turn needs a reply
 and no failure or interruption flag. A provider may return an error in
 `final_response` even when a turn fails. The adapter returns a generic error
 for failed turns in both regular and streaming mode.
+
+Pull requests build and test the runtime locally. Merging does not publish an
+image. For a separately approved GHCR release, check package visibility and
+the successful runtime check, then open **Actions → Publish verified Hermes
+image manually**. Select `main`, enter the full reviewed commit SHA and confirm
+publication. The job checks the exact image offline before login and pushes
+only `sha-<full commit>`. It leaves `latest` unchanged. Record the registry
+digest from the job summary for an independent deployment review. Rebuilds
+can produce different digests, even for the same Git commit.
 
 For local image testing:
 
