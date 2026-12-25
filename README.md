@@ -24,7 +24,13 @@ local inference. The adapter package alone does not provide `run_agent.AIAgent`.
 
 The starter selects [GPT-6.1 Terra on OpenRouter](https://openrouter.ai/openai/gpt-6.1-terra).
 Check account access, pricing and tool support before starting a daemon.
-Override the choice with `CHARM_HERMES_MODEL` or pass `model` to the factory.
+For an explicitly enabled managed staging job, use a fresh factory, a verified
+Chat Completions model and a matching test SDK. Omit personal credentials and
+provider overrides. One foreground job receives a short-lived Runner session.
+Do not save its settings or reuse the client. A matching approval, conversation
+and spending limit are required. No unattended calls or wallet billing are enabled.
+
+For unmanaged projects, override the choice with `CHARM_HERMES_MODEL` or pass `model` to the factory.
 A factory argument takes precedence. New templates do not change existing projects.
 
 ### 3. Run locally

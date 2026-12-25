@@ -35,7 +35,7 @@ def check(workspace):
     source = json.loads(sdk.read_text("direct_url.json") or "{}")
     assert source.get("url", "").removesuffix(".git") == "https://github.com/charm-ai-labs/Charm"
     vcs = source["vcs_info"]
-    assert vcs["vcs"] == "git" and vcs["commit_id"] == "00e743e290f0d0f4aed4d717f439780ae510e9e7"
+    assert vcs["vcs"] == "git" and vcs["commit_id"] == "7077e1f5bd7feb33614bdb6660c249fcdb23c97b"
     os.environ["CHARM_WORKSPACE_DIR"] = str(workspace)
     wrapper = CharmLoader.load("/starter")
     home = workspace / ".hermes"
@@ -48,6 +48,8 @@ def check(workspace):
 
     assert callable(AIAgent.run_conversation)
     check_starter_model()
+    from managed import check_managed
+    check_managed()
 
     class Turn:
         suppress_status_output = False
